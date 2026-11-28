@@ -1,15 +1,33 @@
 # Audio Switcher (Headphone Switch)
 
-A lightweight PyQt6 Linux system tray utility and CLI for PipeWire / PulseAudio (`pactl --format=json`) to toggle quickly between headphones, speakers, USB headsets, Bluetooth devices, HDMI outputs, and microphone input sources.
+A lightweight PyQt6 Linux system tray utility and CLI for PipeWire / PulseAudio (`pactl --format=json`) to switch quickly between headphones, speakers, USB headsets, Bluetooth devices, HDMI outputs, and microphone input sources.
 
 ## Features
 
-- **One-Click & Hotkey Toggling**: Left-click the system tray icon or press a global hotkey to switch between any two configured output endpoints (Slot A and Slot B).
-- **Supports Port & Multi-Sink Audio**: Switches cleanly between ports on the same audio card (e.g., rear Line Out <-> front Headphones, or laptop speakers <-> headphone jack) as well as across separate sinks (USB DACs, Bluetooth headsets, HDMI/DisplayPort), migrating active playback streams automatically.
-- **Rename Any Audio Output or Input Source**: Give custom friendly names, icons, and tray visibility settings to both output sinks/ports and microphone inputs (helpful if your motherboard or front/rear jacks have confusing or swapped system labels).
-- **Customizable Tray Icons & Position**: Choose from 8 built-in Headphone icon styles, 8 built-in Speaker icon styles, 3 color schemes, or custom SVG/PNG icons, plus configurable alphabetical tray sort naming for KDE Plasma.
-- **Native KDE Plasma Integration & Cross-Desktop Fallback**: Registers Wayland-safe global shortcuts via `org.kde.kglobalaccel` with conflict checking and displays Plasma OSD feedback (`org.kde.osdService`). On non-KDE desktops (GNOME, Hyprland, Sway, XFCE), bind `headphone-switch --toggle` in your desktop shortcut settings.
-- **Live PipeWire / PulseAudio Sync**: Listens to `pactl subscribe` events so external device or port changes update the tray icon and tooltip immediately.
+- **One-Click & Hotkey Toggling**: Left-click the system tray icon or press a global hotkey (`Ctrl+Alt+H` by default on KDE when available) to toggle between any two configured output endpoints (Slot A and Slot B).
+- **Minimal Tray Context Menu**: Right-click the tray icon for a focused popup showing the active output, quick-toggle action with shortcut hint, **Settings...**, **Start on Login**, and **Quit**.
+- **Supports Single-Card Ports & Multi-Sink Audio**: Switches cleanly between ports on the same audio card (e.g., rear Line Out <-> front Headphones, or laptop speakers <-> headphone jack) as well as across separate sinks (USB DACs, Bluetooth headsets, HDMI/DisplayPort), automatically migrating active playback streams.
+- **Rename Any Audio Output or Input Source**: Assign custom friendly names, icons, and tray menu visibility to both output sinks/ports and microphone inputs (ideal when motherboard or front/rear audio jacks have swapped or confusing system names).
+- **Customizable Tray Icons & Position**: Pick from 8 built-in Headphone icon styles, 8 built-in Speaker icon styles, 3 color schemes, or custom SVG/PNG image files, plus configurable alphabetical tray sort naming for KDE Plasma.
+- **Native KDE Plasma Integration & Cross-Desktop Fallback**: Registers Wayland-safe global shortcuts via `org.kde.kglobalaccel` with system-wide and local conflict checking, and displays Plasma OSD feedback (`org.kde.osdService`). On non-KDE desktops (GNOME, Hyprland, Sway, XFCE), bind `headphone-switch --toggle` in your desktop shortcut settings.
+- **Live PipeWire / PulseAudio Sync**: Watches `pactl subscribe` events so external audio changes immediately update the tray icon and tooltip.
+
+## Screenshots
+
+### Audio Sources & Outputs
+Assign Slot A / Slot B toggle endpoints, inspect live audio outputs and microphone inputs, and rename or hide any source.
+
+![Audio Sources and Outputs Settings](screenshots/settings-sources.png)
+
+### Hotkeys & Behavior
+Configure native KDE global shortcuts with live conflict checking, autostart on login, tray click behavior, OSD/notifications, and stream migration.
+
+![Hotkeys and Behavior Settings](screenshots/settings-hotkeys.png)
+
+### Tray Icons
+Choose from 8 Headphone styles, 8 Speaker styles, color schemes, custom SVG/PNG files, and alphabetical tray sort naming with a live 22px preview strip.
+
+![Tray Icons Settings](screenshots/settings-icons.png)
 
 ## Requirements
 
@@ -47,7 +65,7 @@ Launch the tray icon:
 headphone-switch
 ```
 
-Open Settings (or Tray Icon picker):
+Open Settings (or jump straight to the Tray Icons picker):
 
 ```bash
 headphone-switch --settings
