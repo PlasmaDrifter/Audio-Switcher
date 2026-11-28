@@ -11,6 +11,7 @@ from headphone_switch_pkg.audio import (
     AudioBackend,
     AudioEndpoint,
     AudioSnapshot,
+    get_toggle_cycle_ids,
     infer_icon_type,
     match_endpoint,
     resolve_display_name,
@@ -19,7 +20,7 @@ from headphone_switch_pkg.audio import (
 )
 from headphone_switch_pkg.autostart import is_autostart_enabled, set_autostart_enabled
 from headphone_switch_pkg.config import AppConfig, load_config, save_config
-from headphone_switch_pkg.hotkeys import ACTION_SLOT_A, ACTION_SLOT_B, ACTION_TOGGLE, HotkeyManager
+from headphone_switch_pkg.hotkeys import ACTION_SLOT_A, ACTION_SLOT_B, ACTION_SLOT_C, ACTION_TOGGLE, HotkeyManager
 from headphone_switch_pkg.icons import get_app_icon, render_endpoint_icon
 from headphone_switch_pkg.ipc import IPCServer
 from headphone_switch_pkg.monitor import AudioMonitor
@@ -148,12 +149,19 @@ class HeadphoneSwitchTrayApp(QtCore.QObject):
             active_name = resolve_display_name(self.config, active)
             icon_type = infer_icon_type(active, alias)
             self.tray_icon.setIcon(
-                render_endpoint_icon(icon_type, muted=active.muted, tray_mode=True, config=self.config)
+                render_endpoint_icon(
+                    icon_type,
+                    muted=active.muted,
+                    tray_mode=True,
+                    config=self.config,
+                    endpoint_id=active.endpoint_id,
+                )
             )
         else:
             active_name = "None"
             self.tray_icon.setIcon(get_app_icon())
 
+        cycle_ids = get_toggle_cycle_ids(self.config, self.snapshot)
         next_id = self.determine_toggle_target()
         next_ep = self.snapshot.find(next_id) if next_id else None
         next_name = resolve_display_name(self.config, next_ep) if next_ep is not None else "Unconfigured"
@@ -163,17 +171,35 @@ class HeadphoneSwitchTrayApp(QtCore.QObject):
             mute_suffix = " (Muted)" if active.muted else ""
             tooltip_lines[1] = f"Active: {active_name} - {active.volume_percent}%{mute_suffix}"
         tooltip_lines.append(f"Next Toggle: {next_name}")
+        if len(cycle_ids) >= 3:
+            cycle_names: list[str] = []
+            for eid in cycle_ids:
+                cep = self.snapshot.find(eid)
+                if cep is not None:
+                    cycle_names.append(resolve_display_name(self.config, cep))
+            if cycle_names:
+                tooltip_lines.append(f"Cycle: {' -> '.join(cycle_names)}")
         if self.config.hotkeys.toggle_output:
             tooltip_lines.append(f"Hotkey: {self.config.hotkeys.toggle_output}")
         self.tray_icon.setToolTip("\n".join(tooltip_lines))
 
-        self._rebuild_menu(active, next_ep, next_name)
+        self._rebuild_menu(active, next_ep, next_name, cycle_ids)
+
+    def _slot_hotkey_for_endpoint(self, endpoint_id: str) -> str:
+        if endpoint_id == self.config.slot_a_id:
+            return self.config.hotkeys.slot_a
+        if endpoint_id == self.config.slot_b_id:
+            return self.config.hotkeys.slot_b
+        if endpoint_id == self.config.slot_c_id:
+            return self.config.hotkeys.slot_c
+        return ""
 
     def _rebuild_menu(
         self,
         active: AudioEndpoint | None,
         next_ep: AudioEndpoint | None,
         next_name: str,
+        cycle_ids: list[str],
     ) -> None:
         self.menu.clear()
 
@@ -185,6 +211,7 @@ class HeadphoneSwitchTrayApp(QtCore.QObject):
                     infer_icon_type(active, self.config.get_alias(active.endpoint_id)),
                     muted=active.muted,
                     config=self.config,
+                    endpoint_id=active.endpoint_id,
                 ),
                 f"Active: {active_name} ({active.volume_percent}%{mute_txt})",
             )
@@ -197,11 +224,34 @@ class HeadphoneSwitchTrayApp(QtCore.QObject):
                 render_endpoint_icon(
                     infer_icon_type(next_ep, self.config.get_alias(next_ep.endpoint_id)),
                     config=self.config,
+                    endpoint_id=next_ep.endpoint_id,
                 ),
                 f"{next_name}{hk_hint}",
             )
             if toggle_act is not None:
                 toggle_act.triggered.connect(lambda: self.toggle_primary_output())
+
+        active_id = active.endpoint_id if active is not None else ""
+        next_id = next_ep.endpoint_id if next_ep is not None else ""
+        for eid in cycle_ids:
+            if eid in (active_id, next_id):
+                continue
+            extra_ep = self.snapshot.find(eid)
+            if extra_ep is None:
+                continue
+            extra_name = resolve_display_name(self.config, extra_ep)
+            slot_hk = self._slot_hotkey_for_endpoint(eid)
+            extra_hint = f"  [{slot_hk}]" if slot_hk else ""
+            extra_act = self.menu.addAction(
+                render_endpoint_icon(
+                    infer_icon_type(extra_ep, self.config.get_alias(extra_ep.endpoint_id)),
+                    config=self.config,
+                    endpoint_id=extra_ep.endpoint_id,
+                ),
+                f"{extra_name}{extra_hint}",
+            )
+            if extra_act is not None:
+                extra_act.triggered.connect(lambda _chk=False, target=eid: self.switch_to_endpoint(target, show_feedback=True))
 
         self.menu.addSeparator()
 
@@ -252,6 +302,8 @@ class HeadphoneSwitchTrayApp(QtCore.QObject):
             self.switch_to_endpoint(self.config.slot_a_id, show_feedback=True)
         elif action_name == ACTION_SLOT_B and self.config.slot_b_id:
             self.switch_to_endpoint(self.config.slot_b_id, show_feedback=True)
+        elif action_name == ACTION_SLOT_C and self.config.slot_c_id:
+            self.switch_to_endpoint(self.config.slot_c_id, show_feedback=True)
 
     @QtCore.pyqtSlot(str, str)
     def _on_shortcut_changed_externally(self, action_key: str, key_str: str) -> None:
@@ -264,6 +316,9 @@ class HeadphoneSwitchTrayApp(QtCore.QObject):
             changed = True
         elif action_key == ACTION_SLOT_B and self.config.hotkeys.slot_b != key_str:
             self.config.hotkeys.slot_b = key_str
+            changed = True
+        elif action_key == ACTION_SLOT_C and self.config.hotkeys.slot_c != key_str:
+            self.config.hotkeys.slot_c = key_str
             changed = True
         if changed:
             save_config(self.config)

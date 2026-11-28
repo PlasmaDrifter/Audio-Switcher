@@ -37,6 +37,8 @@ VALID_ICON_TYPES = (
 
 VALID_TRAY_ACTIONS = ("toggle", "menu", "settings")
 
+VALID_TOGGLE_MODES = ("slots_plus_bluetooth", "slots", "cycle_hardware")
+
 VALID_SPEAKER_ICON_STYLES = (
     "stereo_bold",
     "studio_monitor",
@@ -57,7 +59,50 @@ VALID_HEADPHONE_ICON_STYLES = (
     "theme",
     "custom",
 )
+VALID_BLUETOOTH_ICON_STYLES = (
+    "earbuds",
+    "headset_mic",
+    "classic",
+    "bt_badge",
+    "desk_pod",
+    "theme",
+    "custom",
+)
+VALID_USB_ICON_STYLES = (
+    "usb_plug",
+    "headset_mic",
+    "classic",
+    "desk_pod",
+    "theme",
+    "custom",
+)
+VALID_HDMI_ICON_STYLES = (
+    "display",
+    "soundbar",
+    "theme",
+    "custom",
+)
 VALID_TRAY_COLOR_STYLES = ("monochrome", "blue_accent", "emerald_accent")
+
+
+@dataclass
+class TrayIconPref:
+    """Per-endpoint tray icon style, color scheme, and optional custom image path."""
+
+    style: str = ""
+    color_style: str = "blue_accent"
+    custom_path: str = ""
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> TrayIconPref:
+        color = str(data.get("color_style", "blue_accent")).strip().lower()
+        if color not in VALID_TRAY_COLOR_STYLES:
+            color = "blue_accent"
+        return cls(
+            style=str(data.get("style", "")).strip().lower(),
+            color_style=color,
+            custom_path=str(data.get("custom_path", "")).strip(),
+        )
 
 
 @dataclass
@@ -87,6 +132,7 @@ class HotkeysConfig:
     toggle_output: str = "Ctrl+Alt+H"
     slot_a: str = ""
     slot_b: str = ""
+    slot_c: str = ""
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> HotkeysConfig:
@@ -94,6 +140,7 @@ class HotkeysConfig:
             toggle_output=str(data.get("toggle_output", "Ctrl+Alt+H")).strip(),
             slot_a=str(data.get("slot_a", "")).strip(),
             slot_b=str(data.get("slot_b", "")).strip(),
+            slot_c=str(data.get("slot_c", "")).strip(),
         )
 
 
@@ -103,6 +150,8 @@ class AppConfig:
 
     slot_a_id: str = ""
     slot_b_id: str = ""
+    slot_c_id: str = ""
+    toggle_mode: str = "slots_plus_bluetooth"
     aliases: dict[str, EndpointAlias] = field(default_factory=dict)
     hotkeys: HotkeysConfig = field(default_factory=HotkeysConfig)
     show_osd: bool = True
@@ -115,13 +164,36 @@ class AppConfig:
     headphones_color_style: str = "blue_accent"
     speakers_icon_style: str = "stereo_bold"
     speakers_color_style: str = "monochrome"
+    bluetooth_icon_style: str = "earbuds"
+    bluetooth_color_style: str = "blue_accent"
     custom_headphones_icon_path: str = ""
     custom_speakers_icon_path: str = ""
+    custom_bluetooth_icon_path: str = ""
+    endpoint_icon_prefs: dict[str, TrayIconPref] = field(default_factory=dict)
     auto_initialized: bool = False
 
     def get_alias(self, endpoint_id: str) -> EndpointAlias:
         """Return existing alias or a fresh default EndpointAlias without mutating state."""
         return self.aliases.get(endpoint_id, EndpointAlias())
+
+    def get_endpoint_icon_pref(self, endpoint_id: str) -> TrayIconPref | None:
+        """Return saved per-endpoint tray icon preference if customized."""
+        return self.endpoint_icon_prefs.get(endpoint_id)
+
+    def set_endpoint_icon_pref(
+        self,
+        endpoint_id: str,
+        style: str,
+        color_style: str,
+        custom_path: str = "",
+    ) -> None:
+        """Store a per-endpoint tray icon style preference."""
+        cleaned_color = color_style if color_style in VALID_TRAY_COLOR_STYLES else "blue_accent"
+        self.endpoint_icon_prefs[endpoint_id] = TrayIconPref(
+            style=style.strip().lower(),
+            color_style=cleaned_color,
+            custom_path=custom_path.strip(),
+        )
 
     def set_custom_name(self, endpoint_id: str, custom_name: str, icon_type: str | None = None) -> None:
         """Update or clear a custom friendly name and optional icon type for an endpoint."""
@@ -158,6 +230,8 @@ class AppConfig:
         return {
             "slot_a_id": self.slot_a_id,
             "slot_b_id": self.slot_b_id,
+            "slot_c_id": self.slot_c_id,
+            "toggle_mode": self.toggle_mode,
             "aliases": {eid: asdict(alias) for eid, alias in self.aliases.items()},
             "hotkeys": asdict(self.hotkeys),
             "show_osd": self.show_osd,
@@ -170,8 +244,12 @@ class AppConfig:
             "headphones_color_style": self.headphones_color_style,
             "speakers_icon_style": self.speakers_icon_style,
             "speakers_color_style": self.speakers_color_style,
+            "bluetooth_icon_style": self.bluetooth_icon_style,
+            "bluetooth_color_style": self.bluetooth_color_style,
             "custom_headphones_icon_path": self.custom_headphones_icon_path,
             "custom_speakers_icon_path": self.custom_speakers_icon_path,
+            "custom_bluetooth_icon_path": self.custom_bluetooth_icon_path,
+            "endpoint_icon_prefs": {eid: asdict(pref) for eid, pref in self.endpoint_icon_prefs.items()},
             "auto_initialized": self.auto_initialized,
         }
 
@@ -184,12 +262,23 @@ class AppConfig:
                 if isinstance(eid, str) and isinstance(val, dict):
                     aliases[eid] = EndpointAlias.from_dict(val)
 
+        raw_icon_prefs = data.get("endpoint_icon_prefs", {})
+        icon_prefs: dict[str, TrayIconPref] = {}
+        if isinstance(raw_icon_prefs, dict):
+            for eid, val in raw_icon_prefs.items():
+                if isinstance(eid, str) and isinstance(val, dict):
+                    icon_prefs[eid] = TrayIconPref.from_dict(val)
+
         raw_hotkeys = data.get("hotkeys", {})
         hotkeys = HotkeysConfig.from_dict(raw_hotkeys) if isinstance(raw_hotkeys, dict) else HotkeysConfig()
 
         tray_action = str(data.get("tray_click_action", "toggle")).strip().lower()
         if tray_action not in VALID_TRAY_ACTIONS:
             tray_action = "toggle"
+
+        toggle_mode = str(data.get("toggle_mode", "slots_plus_bluetooth")).strip().lower()
+        if toggle_mode not in VALID_TOGGLE_MODES:
+            toggle_mode = "slots_plus_bluetooth"
 
         hp_style = str(data.get("headphones_icon_style", "classic")).strip().lower()
         hp_color = str(data.get("headphones_color_style", "blue_accent")).strip().lower()
@@ -210,9 +299,19 @@ class AppConfig:
         if spk_color not in VALID_TRAY_COLOR_STYLES:
             spk_color = "monochrome"
 
+        bt_style = str(data.get("bluetooth_icon_style", "earbuds")).strip().lower()
+        if bt_style not in VALID_BLUETOOTH_ICON_STYLES:
+            bt_style = "earbuds"
+
+        bt_color = str(data.get("bluetooth_color_style", "blue_accent")).strip().lower()
+        if bt_color not in VALID_TRAY_COLOR_STYLES:
+            bt_color = "blue_accent"
+
         return cls(
             slot_a_id=str(data.get("slot_a_id", "")).strip(),
             slot_b_id=str(data.get("slot_b_id", "")).strip(),
+            slot_c_id=str(data.get("slot_c_id", "")).strip(),
+            toggle_mode=toggle_mode,
             aliases=aliases,
             hotkeys=hotkeys,
             show_osd=bool(data.get("show_osd", True)),
@@ -225,8 +324,12 @@ class AppConfig:
             headphones_color_style=hp_color,
             speakers_icon_style=spk_style,
             speakers_color_style=spk_color,
+            bluetooth_icon_style=bt_style,
+            bluetooth_color_style=bt_color,
             custom_headphones_icon_path=str(data.get("custom_headphones_icon_path", "")).strip(),
             custom_speakers_icon_path=str(data.get("custom_speakers_icon_path", "")).strip(),
+            custom_bluetooth_icon_path=str(data.get("custom_bluetooth_icon_path", "")).strip(),
+            endpoint_icon_prefs=icon_prefs,
             auto_initialized=bool(data.get("auto_initialized", False)),
         )
 

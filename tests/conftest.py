@@ -28,7 +28,42 @@ class FakePactlRunner:
             {"index": 101, "sink": 6626, "properties": {"application.name": "Firefox"}},
             {"index": 102, "sink": 6626, "properties": {"application.name": "Zen"}},
         ]
+        self.bluetooth_sinks: list[dict[str, Any]] = []
         self.commands: list[list[str]] = []
+
+    def add_bluetooth_earbuds(
+        self,
+        node_name: str = "bluez_output.58_FC_C6_9C_8A_2F.1",
+        description: str = "TOZO-A2",
+    ) -> None:
+        self.muted.setdefault(node_name, False)
+        self.active_ports[node_name] = "headset-output"
+        self.bluetooth_sinks = [
+            sink for sink in self.bluetooth_sinks if sink.get("name") != node_name
+        ]
+        self.bluetooth_sinks.append(
+            {
+                "name": node_name,
+                "description": description,
+                "active_port": self.active_ports[node_name],
+                "mute": self.muted[node_name],
+                "volume": {"front-left": {"value_percent": "76%"}, "front-right": {"value_percent": "76%"}},
+                "properties": {"device.api": "bluez5", "device.bus": "bluetooth"},
+                "ports": [
+                    {
+                        "name": "headset-output",
+                        "description": "Headphones",
+                        "type": "Headset",
+                        "availability": "available",
+                    }
+                ],
+            }
+        )
+
+    def remove_bluetooth_earbuds(self, node_name: str = "bluez_output.58_FC_C6_9C_8A_2F.1") -> None:
+        self.bluetooth_sinks = [sink for sink in self.bluetooth_sinks if sink.get("name") != node_name]
+        if self.default_sink == node_name:
+            self.default_sink = "alsa_output.pci-0000_0b_00.4.analog-stereo"
 
     def __call__(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
         self.commands.append(cmd)
@@ -110,6 +145,14 @@ class FakePactlRunner:
                     },
                 ],
             },
+            *[
+                {
+                    **sink,
+                    "active_port": self.active_ports.get(str(sink["name"]), sink.get("active_port")),
+                    "mute": self.muted.get(str(sink["name"]), False),
+                }
+                for sink in self.bluetooth_sinks
+            ],
         ]
 
     def _sources_payload(self) -> list[dict[str, Any]]:

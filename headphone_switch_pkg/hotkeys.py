@@ -20,11 +20,13 @@ except ImportError:
 ACTION_TOGGLE = "toggle_output"
 ACTION_SLOT_A = "switch_slot_a"
 ACTION_SLOT_B = "switch_slot_b"
+ACTION_SLOT_C = "switch_slot_c"
 
 ACTION_LABELS: dict[str, str] = {
-    ACTION_TOGGLE: "Toggle Primary Output (Headphones / Speakers)",
-    ACTION_SLOT_A: "Switch to Toggle Slot A",
-    ACTION_SLOT_B: "Switch to Toggle Slot B",
+    ACTION_TOGGLE: "Cycle / Toggle Primary Audio Output",
+    ACTION_SLOT_A: "Switch to Quick Slot A",
+    ACTION_SLOT_B: "Switch to Quick Slot B",
+    ACTION_SLOT_C: "Switch to Quick Slot C",
 }
 
 
@@ -129,6 +131,7 @@ class HotkeyManager(QtCore.QObject):
             ACTION_TOGGLE: hotkeys.toggle_output,
             ACTION_SLOT_A: hotkeys.slot_a,
             ACTION_SLOT_B: hotkeys.slot_b,
+            ACTION_SLOT_C: hotkeys.slot_c,
         }
 
         for action_key, seq_str in mapping.items():

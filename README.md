@@ -4,27 +4,27 @@ A lightweight PyQt6 Linux system tray utility and CLI for PipeWire / PulseAudio 
 
 ## Features
 
-- **One-Click & Hotkey Toggling**: Left-click the system tray icon or press a global hotkey (`Ctrl+Alt+H` by default on KDE when available) to toggle between any two configured output endpoints (Slot A and Slot B).
-- **Supports Single-Card Ports & Multi-Sink Audio**: Switches cleanly between ports on the same audio card (e.g., rear Line Out <-> front Headphones, or laptop speakers <-> headphone jack) as well as across separate sinks (USB DACs, Bluetooth headsets, HDMI/DisplayPort), automatically migrating active playback streams.
+- **One-Click & Hotkey Toggling / Multi-Device Cycling**: Left-click the system tray icon or press a global hotkey (`Ctrl+Alt+H` by default on KDE when available) to cycle across configured slots (**Slot A / Slot B / Slot C**). Includes selectable **Toggle Shortcut Modes** (`Slots + Connected Bluetooth`, `Configured Quick-Toggle Slots Only`, or `Cycle All Visible Hardware Outputs`) so pairing Bluetooth earbuds or headsets automatically joins the toggle rotation and drops out cleanly when disconnected.
+- **Supports Single-Card Ports & Multi-Sink Audio**: Switches cleanly between ports on the same audio card (e.g., rear Line Out <-> front Headphones, or laptop speakers <-> headphone jack) as well as across separate sinks (Bluetooth earbuds/headsets, USB DACs, HDMI/DisplayPort), automatically migrating active playback streams.
 - **Rename Any Audio Output or Input Source**: Assign custom friendly names, icons, and tray menu visibility to both output sinks/ports and microphone inputs (ideal when motherboard or front/rear audio jacks have swapped or confusing system names).
-- **Customizable Tray Icons & Position**: Pick from 8 built-in Headphone icon styles, 8 built-in Speaker icon styles, 3 color schemes, or custom SVG/PNG image files, plus configurable alphabetical tray sort naming for KDE Plasma.
-- **Native KDE Plasma Integration & Cross-Desktop Fallback**: Registers Wayland-safe global shortcuts via `org.kde.kglobalaccel` with system-wide and local conflict checking, and displays Plasma OSD feedback (`org.kde.osdService`). On non-KDE desktops (GNOME, Hyprland, Sway, XFCE), bind `headphone-switch --toggle` in your desktop shortcut settings.
-- **Live PipeWire / PulseAudio Sync**: Watches `pactl subscribe` events so external audio changes immediately update the tray icon and tooltip.
+- **Dynamic Customizable Tray Icons & Position**: Pick from 8 Headphone styles, 8 Speaker styles, and dynamic **Bluetooth**, **USB**, and **HDMI** icon cards (`Earbuds`, `Headset`, `Over-Ear`, `BT Badge`, `Speaker`, `Monitor`, `USB Audio`, `Theme`, or custom SVG/PNG files) with per-endpoint style persistence, 3 color schemes, live 22px tray preview strip, and configurable alphabetical tray sort naming for KDE Plasma.
+- **Native KDE Plasma Integration & Cross-Desktop Fallback**: Registers Wayland-safe global shortcuts (`Toggle / Cycle Output` plus optional direct `Slot A`, `Slot B`, and `Slot C` hotkeys) via `org.kde.kglobalaccel` with system-wide and local conflict checking, and displays Plasma OSD feedback (`org.kde.osdService`). On non-KDE desktops (GNOME, Hyprland, Sway, XFCE), bind `headphone-switch --toggle` in your desktop shortcut settings.
+- **Live PipeWire / PulseAudio Sync**: Watches `pactl subscribe` events so connecting Bluetooth earbuds, plugging/unplugging jacks, or external audio changes immediately update the tray icon, tooltip, and open Settings tabs.
 
 ## Screenshots
 
 ### Audio Sources & Outputs
-Assign Slot A / Slot B toggle endpoints, inspect live audio outputs and microphone inputs, and rename or hide any source.
+Assign **Slot A / B / C** quick-toggle endpoints, choose how the toggle shortcut handles newly connected Bluetooth or hardware devices, inspect live outputs and microphone inputs, and rename or hide any source.
 
 ![Audio Sources and Outputs Settings](screenshots/settings-sources.png)
 
 ### Hotkeys & Behavior
-Configure native KDE global shortcuts with live conflict checking, autostart on login, tray click behavior, OSD/notifications, and stream migration.
+Configure native KDE global shortcuts (`Toggle / Cycle Output` and direct `Slot A`, `Slot B`, `Slot C` hotkeys) with live conflict checking, autostart on login, tray click behavior, OSD/notifications, and stream migration.
 
 ![Hotkeys and Behavior Settings](screenshots/settings-hotkeys.png)
 
 ### Tray Icons
-Choose from 8 Headphone styles, 8 Speaker styles, color schemes, custom SVG/PNG files, and alphabetical tray sort naming with a live 22px preview strip.
+Choose from Headphone styles, Speaker styles, and dynamically added Bluetooth / USB / HDMI device cards (such as `Earbuds`, `Headset`, `BT Badge`, custom SVG/PNG files), color schemes, and alphabetical tray sort naming with a live 22px preview strip.
 
 ![Tray Icons Settings](screenshots/settings-icons.png)
 

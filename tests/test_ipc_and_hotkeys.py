@@ -7,6 +7,7 @@ from typing import Any
 from headphone_switch_pkg.config import HotkeysConfig
 from headphone_switch_pkg.hotkeys import (
     ACTION_SLOT_A,
+    ACTION_SLOT_C,
     ACTION_TOGGLE,
     HotkeyManager,
     int_to_key_sequence,
@@ -87,10 +88,10 @@ def test_hotkey_manager_apply_and_conflict_check(qapp, monkeypatch) -> None:
     mgr._kga = fake_kga
     monkeypatch.setattr(mgr, "_connect_signals", lambda: None)
 
-    hk_cfg = HotkeysConfig(toggle_output="Ctrl+Shift+X", slot_a="Ctrl+F9", slot_b="")
+    hk_cfg = HotkeysConfig(toggle_output="Ctrl+Shift+X", slot_a="Ctrl+F9", slot_b="", slot_c="Ctrl+F11")
     errors = mgr.apply_hotkeys(hk_cfg)
     assert errors == {}
-    assert len(fake_kga.registered) == 3
+    assert len(fake_kga.registered) == 4
     new_code = key_sequence_to_int("Ctrl+Shift+X")
     assert new_code is not None
     # Stale Ctrl+Alt+H must have been overwritten via setForeignShortcut
@@ -98,6 +99,7 @@ def test_hotkey_manager_apply_and_conflict_check(qapp, monkeypatch) -> None:
     assert (ACTION_TOGGLE, [new_code]) in fake_kga.foreign_calls
     assert len(fake_kga.shortcuts[ACTION_SLOT_A]) == 1
     assert fake_kga.shortcuts["switch_slot_b"] == []
+    assert len(fake_kga.shortcuts[ACTION_SLOT_C]) == 1
 
     code = key_sequence_to_int("Ctrl+Alt+H")
     assert code is not None

@@ -6,6 +6,7 @@ import pytest
 
 from headphone_switch_pkg.audio import (
     AudioBackend,
+    get_toggle_cycle_ids,
     infer_icon_type,
     make_endpoint_id,
     match_endpoint,
@@ -191,3 +192,50 @@ def test_missing_pactl_returns_clear_error(monkeypatch) -> None:
     ok, msg = backend.switch_endpoint("sink::dummy")
     assert ok is False
     assert "requires 'pactl'" in msg
+
+
+def test_bluetooth_earbuds_cycling_and_slot_c_modes(fake_runner) -> None:
+    backend = AudioBackend(runner=fake_runner)
+    snap0 = backend.get_snapshot()
+    cfg = AppConfig()
+    smart_initialize_config(cfg, snap0)
+    bt_id = "sink::bluez_output.58_FC_C6_9C_8A_2F.1::headset-output"
+
+    # Without Bluetooth connected, only Slot A & B cycle
+    assert get_toggle_cycle_ids(cfg, snap0) == [cfg.slot_a_id, cfg.slot_b_id]
+
+    # Connect Bluetooth earbuds dynamically -> auto-included in slots_plus_bluetooth mode
+    fake_runner.add_bluetooth_earbuds()
+    snap1 = backend.get_snapshot()
+    bt_ep = snap1.find(bt_id)
+    assert bt_ep is not None
+    assert bt_ep.bus_type == "bluetooth"
+    assert infer_icon_type(bt_ep, cfg.get_alias(bt_id)) == "bluetooth"
+    assert get_toggle_cycle_ids(cfg, snap1) == [cfg.slot_a_id, cfg.slot_b_id, bt_id]
+
+    # Walk full 3-way rotation: A -> B -> Earbuds -> A
+    t1 = resolve_toggle_target(cfg, snap1)
+    assert t1 == cfg.slot_b_id
+    backend.switch_endpoint(t1, snapshot=snap1)
+    snap2 = backend.get_snapshot()
+    t2 = resolve_toggle_target(cfg, snap2)
+    assert t2 == bt_id
+    backend.switch_endpoint(t2, snapshot=snap2)
+    snap3 = backend.get_snapshot()
+    assert resolve_toggle_target(cfg, snap3) == cfg.slot_a_id
+
+    # Hiding Bluetooth earbuds removes them from auto-cycle
+    cfg.set_hidden(bt_id, True)
+    assert get_toggle_cycle_ids(cfg, snap3) == [cfg.slot_a_id, cfg.slot_b_id]
+    cfg.set_hidden(bt_id, False)
+
+    # Slots-only mode ignores Bluetooth unless assigned to Slot C
+    cfg.toggle_mode = "slots"
+    assert get_toggle_cycle_ids(cfg, snap3) == [cfg.slot_a_id, cfg.slot_b_id]
+    cfg.slot_c_id = bt_id
+    assert get_toggle_cycle_ids(cfg, snap3) == [cfg.slot_a_id, cfg.slot_b_id, bt_id]
+
+    # Disconnecting Bluetooth drops Slot C smoothly back to 2-slot toggle
+    fake_runner.remove_bluetooth_earbuds()
+    snap4 = backend.get_snapshot()
+    assert get_toggle_cycle_ids(cfg, snap4) == [cfg.slot_a_id, cfg.slot_b_id]

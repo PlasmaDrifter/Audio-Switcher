@@ -9,7 +9,8 @@ from PyQt6 import QtCore, QtWidgets
 
 from headphone_switch_pkg.audio import AudioBackend, smart_initialize_config
 from headphone_switch_pkg.config import AppConfig, EndpointAlias
-from headphone_switch_pkg.hotkeys import ACTION_TOGGLE
+from headphone_switch_pkg.hotkeys import ACTION_SLOT_C, ACTION_TOGGLE
+from headphone_switch_pkg.icons import render_endpoint_icon
 from headphone_switch_pkg.ui.rename_dialog import RenameDialog
 from headphone_switch_pkg.ui.settings_dialog import SettingsDialog
 from headphone_switch_pkg.ui.tray_app import HeadphoneSwitchTrayApp
@@ -167,5 +168,86 @@ def test_tray_app_left_click_hotkey_and_ipc_toggle(qtbot, monkeypatch, tmp_path:
         new_cfg = replace(updated, tray_sort_name="K - Headphone Switch")
         tray_app._apply_settings(new_cfg, False)
         assert tray_app.config.tray_sort_name == "K - Headphone Switch"
+
+        # Dynamically connecting Bluetooth earbuds adds them to 3-way hotkey cycle and menu
+        bt_id = "sink::bluez_output.58_FC_C6_9C_8A_2F.1::headset-output"
+        tray_app.config.set_custom_name(bt_id, "Earbuds", "auto")
+        tray_app.config.slot_c_id = bt_id
+        tray_app.config.hotkeys.slot_c = "Ctrl+F11"
+        fake_runner.add_bluetooth_earbuds()
+        tray_app.refresh_state()
+
+        menu_texts_bt = [act.text() for act in tray_app.menu.actions() if not act.isSeparator()]
+        # Line Out (Slot B) is active, so next toggle target is Earbuds (Slot C)
+        assert "Earbuds  [Ctrl+Alt+H]" in menu_texts_bt
+        assert "Headphones" in menu_texts_bt
+
+        # Direct Slot C hotkey switches straight to Earbuds
+        tray_app._on_hotkey_triggered(ACTION_SLOT_C)
+        assert fake_runner.default_sink == "bluez_output.58_FC_C6_9C_8A_2F.1"
+
+        # Toggle from Earbuds cycles back to Slot A (Headphones), leaving Earbuds with its direct Slot C hint
+        tray_app._on_hotkey_triggered(ACTION_TOGGLE)
+        assert fake_runner.active_ports["alsa_output.pci-0000_0b_00.4.analog-stereo"] == "analog-output-headphones"
+        menu_texts_hp = [act.text() for act in tray_app.menu.actions() if not act.isSeparator()]
+        assert "Earbuds  [Ctrl+F11]" in menu_texts_hp
     finally:
         tray_app.tray_icon.hide()
+
+
+def test_dynamic_bluetooth_tray_icons_tab_updates_live(qtbot, monkeypatch, tmp_path: Path, fake_runner) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    backend = AudioBackend(runner=fake_runner)
+    snap0 = backend.get_snapshot()
+    cfg = AppConfig()
+    smart_initialize_config(cfg, snap0)
+
+    mock_hk = MagicMock()
+    mock_hk.available = True
+    mock_hk.check_conflict.return_value = None
+
+    applied: list[AppConfig] = []
+    dlg = SettingsDialog(
+        config=cfg,
+        snapshot=snap0,
+        hotkey_manager=mock_hk,
+        on_apply=lambda updated, _auto: applied.append(updated),
+        on_switch_endpoint=lambda _eid: None,
+        on_toggle_now=lambda: None,
+        on_refresh_snapshot=backend.get_snapshot,
+    )
+    qtbot.addWidget(dlg)
+
+    # Without dynamic Bluetooth/USB/HDMI hardware connected, only Headphones + Speakers previews exist
+    assert len(dlg._dynamic_group_widgets) == 0
+    assert len(dlg._preview_slots) == 2
+
+    # Connect Bluetooth earbuds -> Tab 3 dynamically adds card + live preview slot
+    bt_id = "sink::bluez_output.58_FC_C6_9C_8A_2F.1::headset-output"
+    fake_runner.add_bluetooth_earbuds()
+    dlg._working_config.set_custom_name(bt_id, "Earbuds", "auto")
+    dlg.refresh_view(backend.get_snapshot())
+
+    assert len(dlg._dynamic_group_widgets) == 1
+    assert len(dlg._preview_slots) == 3
+    assert bt_id in dlg._style_buttons
+
+    # Pick BT Badge style and emerald color on dynamic Bluetooth card and apply
+    dlg._style_buttons[bt_id]["bt_badge"].setChecked(True)
+    dlg._on_icon_tile_selected(bt_id, "bt_badge")
+    color_idx = dlg._color_combos[bt_id].findData("emerald_accent")
+    dlg._color_combos[bt_id].setCurrentIndex(color_idx)
+    dlg._apply_changes(silent=True)
+
+    assert len(applied) == 1
+    assert applied[0].bluetooth_icon_style == "bt_badge"
+    assert applied[0].bluetooth_color_style == "emerald_accent"
+    assert applied[0].endpoint_icon_prefs[bt_id].style == "bt_badge"
+    assert not render_endpoint_icon("bluetooth", tray_mode=True, config=applied[0], endpoint_id=bt_id).isNull()
+
+    # Disconnecting removes the dynamic widget cleanly while keeping saved preference in config
+    fake_runner.remove_bluetooth_earbuds()
+    dlg.refresh_view(backend.get_snapshot())
+    assert len(dlg._dynamic_group_widgets) == 0
+    assert len(dlg._preview_slots) == 2
+    assert bt_id in dlg._working_config.endpoint_icon_prefs

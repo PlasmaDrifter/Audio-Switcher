@@ -246,22 +246,67 @@ def match_endpoint(config: AppConfig, snapshot: AudioSnapshot, query: str) -> Au
     return None
 
 
-def resolve_toggle_target(config: AppConfig, snapshot: AudioSnapshot) -> str | None:
-    """Return the endpoint ID that a primary output toggle should switch to next."""
-    active = snapshot.active_output
-    active_id = active.endpoint_id if active is not None else ""
+def get_toggle_cycle_ids(config: AppConfig, snapshot: AudioSnapshot) -> list[str]:
+    """Build the ordered list of output endpoint IDs participating in toggle/cycle switching."""
+    seen: set[str] = set()
+    cycle_ids: list[str] = []
 
-    if config.slot_a_id and config.slot_b_id:
-        return config.slot_b_id if active_id == config.slot_a_id else config.slot_a_id
-    if config.slot_a_id:
-        return config.slot_a_id
+    def _add(eid: str) -> None:
+        if eid and eid not in seen:
+            seen.add(eid)
+            cycle_ids.append(eid)
+
+    for slot_id in (config.slot_a_id, config.slot_b_id, config.slot_c_id):
+        if not slot_id:
+            continue
+        ep = snapshot.find(slot_id)
+        if ep is not None and ep.available and ep.kind == "sink":
+            _add(ep.endpoint_id)
+
+    mode = config.toggle_mode
+    if mode in ("slots_plus_bluetooth", "cycle_hardware"):
+        for ep in snapshot.outputs:
+            if not ep.available or ep.endpoint_id in seen:
+                continue
+            alias = config.get_alias(ep.endpoint_id)
+            if alias.hidden:
+                continue
+            is_bt = ep.bus_type == "bluetooth" or "bluez" in ep.node_name.lower()
+            if (mode == "slots_plus_bluetooth" and is_bt) or (mode == "cycle_hardware" and ep.bus_type != "virtual"):
+                _add(ep.endpoint_id)
+
+    if cycle_ids:
+        return cycle_ids
+
+    # Fallback if configured slots are absent or nothing hardware-based was added
+    for slot_id in (config.slot_a_id, config.slot_b_id, config.slot_c_id):
+        if slot_id:
+            _add(slot_id)
+    if cycle_ids:
+        return cycle_ids
 
     available = [ep for ep in snapshot.outputs if ep.available]
-    if len(available) >= 2:
-        return available[1].endpoint_id if available[0].endpoint_id == active_id else available[0].endpoint_id
-    if available:
-        return available[0].endpoint_id
-    return None
+    hardware = [ep for ep in available if ep.bus_type != "virtual"]
+    pool = hardware if hardware else available
+    for ep in pool:
+        _add(ep.endpoint_id)
+    return cycle_ids
+
+
+def resolve_toggle_target(config: AppConfig, snapshot: AudioSnapshot) -> str | None:
+    """Return the next endpoint ID that a primary output toggle/cycle should switch to."""
+    cycle_ids = get_toggle_cycle_ids(config, snapshot)
+    if not cycle_ids:
+        return None
+    if len(cycle_ids) == 1:
+        return cycle_ids[0]
+
+    active = snapshot.active_output
+    active_id = active.endpoint_id if active is not None else ""
+    if active_id in cycle_ids:
+        idx = cycle_ids.index(active_id)
+        return cycle_ids[(idx + 1) % len(cycle_ids)]
+    return cycle_ids[0]
 
 
 def smart_initialize_config(config: AppConfig, snapshot: AudioSnapshot) -> bool:

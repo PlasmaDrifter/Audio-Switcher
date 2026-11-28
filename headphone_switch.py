@@ -124,7 +124,7 @@ def _print_list(config: AppConfig, snapshot: AudioSnapshot, as_json: bool) -> in
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog=APP_ID, description=f"{APP_NAME} - System tray audio switcher")
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
-    parser.add_argument("--toggle", action="store_true", help="Toggle between primary Slot A and Slot B outputs")
+    parser.add_argument("--toggle", action="store_true", help="Cycle or toggle to the next configured output")
     parser.add_argument("--switch", metavar="TARGET", help="Switch to output/input by custom name, system name, or ID")
     parser.add_argument("--list", action="store_true", help="List detected audio outputs and input sources")
     parser.add_argument("--status", action="store_true", help="Show currently active output and input")
