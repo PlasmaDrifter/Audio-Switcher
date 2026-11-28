@@ -1,0 +1,5 @@
+PyQt6>=6.4
+# Optional (needed for native KDE Plasma global hotkeys and OSD):
+#   Fedora/Nobara: sudo dnf install python3-dbus
+#   Ubuntu/Debian: sudo apt install python3-dbus
+#   Arch:          sudo pacman -S python-dbus
