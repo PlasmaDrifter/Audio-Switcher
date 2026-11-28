@@ -5,7 +5,6 @@ A lightweight PyQt6 Linux system tray utility and CLI for PipeWire / PulseAudio 
 ## Features
 
 - **One-Click & Hotkey Toggling**: Left-click the system tray icon or press a global hotkey (`Ctrl+Alt+H` by default on KDE when available) to toggle between any two configured output endpoints (Slot A and Slot B).
-- **Minimal Tray Context Menu**: Right-click the tray icon for a focused popup showing the active output, quick-toggle action with shortcut hint, **Settings...**, **Start on Login**, and **Quit**.
 - **Supports Single-Card Ports & Multi-Sink Audio**: Switches cleanly between ports on the same audio card (e.g., rear Line Out <-> front Headphones, or laptop speakers <-> headphone jack) as well as across separate sinks (USB DACs, Bluetooth headsets, HDMI/DisplayPort), automatically migrating active playback streams.
 - **Rename Any Audio Output or Input Source**: Assign custom friendly names, icons, and tray menu visibility to both output sinks/ports and microphone inputs (ideal when motherboard or front/rear audio jacks have swapped or confusing system names).
 - **Customizable Tray Icons & Position**: Pick from 8 built-in Headphone icon styles, 8 built-in Speaker icon styles, 3 color schemes, or custom SVG/PNG image files, plus configurable alphabetical tray sort naming for KDE Plasma.
