@@ -150,16 +150,33 @@ def test_tray_app_left_click_hotkey_and_ipc_toggle(qtbot, monkeypatch, tmp_path:
         assert reply == "ok:Line Out"
         assert fake_runner.active_ports["alsa_output.pci-0000_0b_00.4.analog-stereo"] == "analog-output-lineout"
 
-        # Verify clean minimal right-click menu entries without 'Switch to'
-        menu_texts = [act.text() for act in tray_app.menu.actions() if not act.isSeparator()]
+        # Verify right-click menu lists all available outputs, highlights active one, and has no 'Switch to'
+        menu_actions = [act for act in tray_app.menu.actions() if not act.isSeparator()]
+        menu_texts = [act.text() for act in menu_actions]
         assert menu_texts == [
-            "Active: Line Out (30%)",
             "Headphones  [Ctrl+Alt+H]",
+            "Line Out  (Active - 30%)",
+            "Sunshine Stream",
             "Settings...",
             "Start on Login",
             "Quit",
         ]
         assert all("Switch to" not in text for text in menu_texts)
+        assert menu_actions[0].isChecked() is False
+        assert menu_actions[1].isChecked() is True
+        assert menu_actions[1].font().bold() is True
+        assert menu_actions[2].isChecked() is False
+
+        # Clicking another available output directly from the menu switches to it
+        menu_actions[2].trigger()
+        assert fake_runner.default_sink == "sunshine-stream"
+        updated_actions = [act for act in tray_app.menu.actions() if not act.isSeparator()]
+        assert updated_actions[2].text() == "Sunshine Stream  (Active - 82%)"
+        assert updated_actions[2].isChecked() is True
+        assert updated_actions[2].font().bold() is True
+
+        # Switch back to Line Out before testing dynamic additions
+        tray_app.handle_ipc_command("switch:Line Out")
 
         # Updating tray_sort_name recreates the tray icon cleanly
         updated = tray_app.config
@@ -169,28 +186,38 @@ def test_tray_app_left_click_hotkey_and_ipc_toggle(qtbot, monkeypatch, tmp_path:
         tray_app._apply_settings(new_cfg, False)
         assert tray_app.config.tray_sort_name == "K - Headphone Switch"
 
-        # Dynamically connecting Bluetooth earbuds adds them to 3-way hotkey cycle and menu
+        # Dynamically connecting Bluetooth earbuds adds them on the fly (even via menu.aboutToShow)
         bt_id = "sink::bluez_output.58_FC_C6_9C_8A_2F.1::headset-output"
         tray_app.config.set_custom_name(bt_id, "Earbuds", "auto")
         tray_app.config.slot_c_id = bt_id
         tray_app.config.hotkeys.slot_c = "Ctrl+F11"
         fake_runner.add_bluetooth_earbuds()
-        tray_app.refresh_state()
+        tray_app._on_menu_about_to_show()
 
         menu_texts_bt = [act.text() for act in tray_app.menu.actions() if not act.isSeparator()]
         # Line Out (Slot B) is active, so next toggle target is Earbuds (Slot C)
         assert "Earbuds  [Ctrl+Alt+H]" in menu_texts_bt
         assert "Headphones" in menu_texts_bt
+        assert "Line Out  (Active - 30%)" in menu_texts_bt
 
-        # Direct Slot C hotkey switches straight to Earbuds
+        # Direct Slot C hotkey switches straight to Earbuds and highlights it in the menu
         tray_app._on_hotkey_triggered(ACTION_SLOT_C)
         assert fake_runner.default_sink == "bluez_output.58_FC_C6_9C_8A_2F.1"
+        bt_active_texts = [act.text() for act in tray_app.menu.actions() if not act.isSeparator()]
+        assert "Earbuds  (Active - 76%)" in bt_active_texts
 
         # Toggle from Earbuds cycles back to Slot A (Headphones), leaving Earbuds with its direct Slot C hint
         tray_app._on_hotkey_triggered(ACTION_TOGGLE)
         assert fake_runner.active_ports["alsa_output.pci-0000_0b_00.4.analog-stereo"] == "analog-output-headphones"
         menu_texts_hp = [act.text() for act in tray_app.menu.actions() if not act.isSeparator()]
+        assert "Headphones  (Active - 30%)" in menu_texts_hp
         assert "Earbuds  [Ctrl+F11]" in menu_texts_hp
+
+        # Disconnecting Bluetooth removes it from the tray menu on the fly
+        fake_runner.remove_bluetooth_earbuds()
+        tray_app._on_menu_about_to_show()
+        texts_after_disconnect = [act.text() for act in tray_app.menu.actions() if not act.isSeparator()]
+        assert not any("Earbuds" in text for text in texts_after_disconnect)
     finally:
         tray_app.tray_icon.hide()
 

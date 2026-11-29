@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "audio-switcher"
-version = "0.5.1"
+version = "0.5.2"
 description = "System tray utility and CLI for switching PipeWire/PulseAudio outputs and input sources"
 readme = "README.md"
 license = { text = "MIT" }

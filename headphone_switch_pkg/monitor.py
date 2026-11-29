@@ -72,8 +72,9 @@ class AudioMonitor(QtCore.QObject):
                 continue
 
             if proc.stdout is not None:
-                for line in proc.stdout:
-                    if self._stop_event.is_set():
+                while not self._stop_event.is_set():
+                    line = proc.stdout.readline()
+                    if not line:
                         break
                     lower = line.lower()
                     if any(token in lower for token in RELEVANT_EVENTS):

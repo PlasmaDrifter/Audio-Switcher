@@ -60,6 +60,8 @@ class HeadphoneSwitchTrayApp(QtCore.QObject):
             save_config(self.config)
 
         self.menu = QtWidgets.QMenu()
+        self.menu.aboutToShow.connect(self._on_menu_about_to_show)
+        self._last_menu_signature: tuple[object, ...] = ()
         self.tray_icon = self._create_tray_icon()
         self._sync_ui()
         self.tray_icon.show()
@@ -183,7 +185,7 @@ class HeadphoneSwitchTrayApp(QtCore.QObject):
             tooltip_lines.append(f"Hotkey: {self.config.hotkeys.toggle_output}")
         self.tray_icon.setToolTip("\n".join(tooltip_lines))
 
-        self._rebuild_menu(active, next_ep, next_name, cycle_ids)
+        self._rebuild_menu(next_ep)
 
     def _slot_hotkey_for_endpoint(self, endpoint_id: str) -> str:
         if endpoint_id == self.config.slot_a_id:
@@ -194,64 +196,119 @@ class HeadphoneSwitchTrayApp(QtCore.QObject):
             return self.config.hotkeys.slot_c
         return ""
 
-    def _rebuild_menu(
-        self,
-        active: AudioEndpoint | None,
-        next_ep: AudioEndpoint | None,
-        next_name: str,
-        cycle_ids: list[str],
-    ) -> None:
+    def _menu_outputs(self) -> list[AudioEndpoint]:
+        """Return available non-hidden outputs (plus active) ordered slots -> hardware -> virtual."""
+        candidates = [
+            ep
+            for ep in self.snapshot.outputs
+            if ep.available and (ep.active or not self.config.get_alias(ep.endpoint_id).hidden)
+        ]
+        by_id = {ep.endpoint_id: ep for ep in candidates}
+        ordered: list[AudioEndpoint] = []
+        seen: set[str] = set()
+
+        for slot_id in (self.config.slot_a_id, self.config.slot_b_id, self.config.slot_c_id):
+            if slot_id and slot_id in by_id and slot_id not in seen:
+                ordered.append(by_id[slot_id])
+                seen.add(slot_id)
+
+        for ep in candidates:
+            if ep.endpoint_id not in seen and ep.bus_type != "virtual":
+                ordered.append(ep)
+                seen.add(ep.endpoint_id)
+
+        for ep in candidates:
+            if ep.endpoint_id not in seen:
+                ordered.append(ep)
+                seen.add(ep.endpoint_id)
+
+        return ordered
+
+    def _compute_menu_signature(self, next_id: str | None) -> tuple[object, ...]:
+        outputs = self._menu_outputs()
+        out_sig = tuple(
+            (
+                ep.endpoint_id,
+                resolve_display_name(self.config, ep),
+                infer_icon_type(ep, self.config.get_alias(ep.endpoint_id)),
+                ep.active,
+                ep.volume_percent,
+                ep.muted,
+                self._slot_hotkey_for_endpoint(ep.endpoint_id),
+            )
+            for ep in outputs
+        )
+        return (
+            out_sig,
+            next_id or "",
+            self.config.hotkeys.toggle_output,
+            is_autostart_enabled(),
+        )
+
+    def _on_menu_about_to_show(self) -> None:
+        latest = self._safe_snapshot()
+        if latest.outputs or not self.snapshot.outputs:
+            self.snapshot = latest
+        next_id = self.determine_toggle_target()
+        if self._compute_menu_signature(next_id) != self._last_menu_signature:
+            self._sync_ui()
+
+    def _on_menu_output_selected(self, endpoint_id: str) -> None:
+        active = self.snapshot.active_output
+        if active is not None and active.endpoint_id == endpoint_id:
+            self.refresh_state()
+            return
+        self.switch_to_endpoint(endpoint_id, show_feedback=True)
+
+    def _rebuild_menu(self, next_ep: AudioEndpoint | None) -> None:
         self.menu.clear()
 
-        if active is not None:
-            active_name = resolve_display_name(self.config, active)
-            mute_txt = " [Muted]" if active.muted else ""
-            status_act = self.menu.addAction(
-                render_endpoint_icon(
-                    infer_icon_type(active, self.config.get_alias(active.endpoint_id)),
-                    muted=active.muted,
-                    config=self.config,
-                    endpoint_id=active.endpoint_id,
-                ),
-                f"Active: {active_name} ({active.volume_percent}%{mute_txt})",
-            )
-            if status_act is not None:
-                status_act.setEnabled(False)
-
-        if next_ep is not None:
-            hk_hint = f"  [{self.config.hotkeys.toggle_output}]" if self.config.hotkeys.toggle_output else ""
-            toggle_act = self.menu.addAction(
-                render_endpoint_icon(
-                    infer_icon_type(next_ep, self.config.get_alias(next_ep.endpoint_id)),
-                    config=self.config,
-                    endpoint_id=next_ep.endpoint_id,
-                ),
-                f"{next_name}{hk_hint}",
-            )
-            if toggle_act is not None:
-                toggle_act.triggered.connect(lambda: self.toggle_primary_output())
-
-        active_id = active.endpoint_id if active is not None else ""
         next_id = next_ep.endpoint_id if next_ep is not None else ""
-        for eid in cycle_ids:
-            if eid in (active_id, next_id):
-                continue
-            extra_ep = self.snapshot.find(eid)
-            if extra_ep is None:
-                continue
-            extra_name = resolve_display_name(self.config, extra_ep)
-            slot_hk = self._slot_hotkey_for_endpoint(eid)
-            extra_hint = f"  [{slot_hk}]" if slot_hk else ""
-            extra_act = self.menu.addAction(
+        outputs = self._menu_outputs()
+        self._last_menu_signature = self._compute_menu_signature(next_id)
+
+        output_group = QtGui.QActionGroup(self.menu)
+        output_group.setExclusive(True)
+
+        for ep in outputs:
+            alias = self.config.get_alias(ep.endpoint_id)
+            name = resolve_display_name(self.config, ep)
+            if ep.active:
+                mute_txt = " [Muted]" if ep.muted else ""
+                label = f"{name}  (Active - {ep.volume_percent}%{mute_txt})"
+            else:
+                if next_id and ep.endpoint_id == next_id and self.config.hotkeys.toggle_output:
+                    hint = self.config.hotkeys.toggle_output
+                else:
+                    hint = self._slot_hotkey_for_endpoint(ep.endpoint_id)
+                label = f"{name}  [{hint}]" if hint else name
+
+            act = self.menu.addAction(
                 render_endpoint_icon(
-                    infer_icon_type(extra_ep, self.config.get_alias(extra_ep.endpoint_id)),
+                    infer_icon_type(ep, alias),
+                    muted=ep.muted,
                     config=self.config,
-                    endpoint_id=extra_ep.endpoint_id,
+                    endpoint_id=ep.endpoint_id,
                 ),
-                f"{extra_name}{extra_hint}",
+                label,
             )
-            if extra_act is not None:
-                extra_act.triggered.connect(lambda _chk=False, target=eid: self.switch_to_endpoint(target, show_feedback=True))
+            if act is not None:
+                act.setCheckable(True)
+                act.setChecked(ep.active)
+                output_group.addAction(act)
+                if ep.active:
+                    font = act.font()
+                    font.setBold(True)
+                    act.setFont(font)
+                eid = ep.endpoint_id
+                act.triggered.connect(
+                    lambda _chk=False, target=eid: self._on_menu_output_selected(target)
+                )
+
+        if not outputs:
+            empty_act = self.menu.addAction("No available audio outputs")
+            if empty_act is not None:
+                empty_act.setEnabled(False)
 
         self.menu.addSeparator()
 
